@@ -280,14 +280,6 @@ $Manifest = @'
                   },
                   {
                       "dir":  "shaderpacks",
-                      "filename":  "Ray-0.1.0a0-37c865d-nightly.zip",
-                      "url":  "https://github.com/kuwacom/ray/releases/download/nightly/Ray-0.1.0a0-37c865d-nightly.zip",
-                      "sha1":  "c16f1a155dc6a3e7112445310631296bda8fd90a",
-                      "client":  "optional",
-                      "group":  "shaders"
-                  },
-                  {
-                      "dir":  "shaderpacks",
                       "filename":  "ComplementaryReimagined_r5.10.zip",
                       "url":  "https://cdn.modrinth.com/data/HVnmMxH1/versions/RKfUB9VC/ComplementaryReimagined_r5.10.zip",
                       "sha1":  "ce5f303920c12f858c6b4c27a521fe7a1ba70aea",
@@ -408,7 +400,7 @@ if (Test-Path (Join-Path $MinecraftDir "versions\$versionId\$versionId.json")) {
 $gameDir = Join-Path $MinecraftDir "installations\$GameDirName"
 $wantSodium = Ask "[任意] Sodium（描画が軽くなる）も入れますか？"
 $wantShaders = $false
-if ($wantSodium) { $wantShaders = Ask "[任意] シェーダー（Iris と、シェーダー Ray・Complementary Reimagined・Complementary Unbound）も入れますか？" }
+if ($wantSodium) { $wantShaders = Ask "[任意] シェーダー（Iris と、シェーダー Complementary Reimagined・Complementary Unbound）も入れますか？" }
 Write-Host "[2/4] mod を取得します（保存先: $gameDir）..."
 $keep = @{}
 foreach ($f in $Manifest.files) {
@@ -432,6 +424,14 @@ if ($old) {
   New-Item -ItemType Directory -Force $oldDir | Out-Null
   $old | ForEach-Object { Move-Item $_.FullName $oldDir -Force; Write-Host "      移動 $($_.Name) -> mods-old" }
 }
+# 配布をやめたシェーダー Ray（不具合が出るため）は shaderpacks-old に移す（消さない）
+$spDir = Join-Path $gameDir "shaderpacks"
+$ray = Get-ChildItem $spDir -Filter "Ray-*.zip" -ErrorAction SilentlyContinue
+if ($ray) {
+  $spOld = Join-Path $gameDir "shaderpacks-old"
+  New-Item -ItemType Directory -Force $spOld | Out-Null
+  $ray | ForEach-Object { Move-Item $_.FullName $spOld -Force; Write-Host "      移動 $($_.Name) -> shaderpacks-old" }
+}
 
 # --- 3. サーバー一覧 ---
 $serversDat = Join-Path $gameDir "servers.dat"
@@ -446,6 +446,18 @@ if ($wantShaders) {
   $ip = Join-Path $cfg "iris.properties"
   $sp = ($Manifest.files | Where-Object { $_.dir -eq "shaderpacks" } | Select-Object -First 1).filename
   if (-not (Test-Path $ip) -and $sp) { [IO.File]::WriteAllText($ip, "enableShaders=true`nshaderPack=$sp`n") }
+}
+# Ray を選んだままの設定は、配布しているシェーダーに切り替える
+$ip = Join-Path $gameDir "config\iris.properties"
+$sp = ($Manifest.files | Where-Object { $_.dir -eq "shaderpacks" } | Select-Object -First 1).filename
+if ((Test-Path $ip) -and $sp) {
+  $ipText = [IO.File]::ReadAllText($ip)
+  if ($ipText -match '(?m)^shaderPack=Ray-') {
+    Copy-Item $ip "$ip.bak-ray" -Force
+    $ipText = [regex]::Replace($ipText, '(?m)^shaderPack=Ray-.*$', "shaderPack=$sp")
+    [IO.File]::WriteAllText($ip, $ipText)
+    Write-Host "      シェーダーの選択を Ray から $sp に変えました（元の設定は iris.properties.bak-ray）"
+  }
 }
 
 # --- 4. ランチャーの起動構成 ---
